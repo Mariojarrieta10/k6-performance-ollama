@@ -1,0 +1,16 @@
+{
+  "name": "framework-performance",
+  "version": "1.0.0",
+  "description": "Pruebas de performance con k6 contra JSONPlaceholder, análisis con Ollama y dashboard",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node servidor/server.js",
+    "demo": "node scripts/importar_ejemplo.js",
+    "smoke": "k6 run k6/pruebas/smoke.js",
+    "carga:cerrada": "k6 run k6/pruebas/carga_cerrada.js",
+    "carga:abierta": "k6 run k6/pruebas/carga_abierta.js",
+    "estres": "k6 run k6/pruebas/estres.js"
+  },
+  "engines": { "node": ">=18" }
+}

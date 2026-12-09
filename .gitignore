@@ -1,0 +1,5 @@
+node_modules/
+.DS_Store
+# Corridas generadas por el framework (se recrean con npm run demo o al correr pruebas)
+resultados/*
+!resultados/.gitkeep

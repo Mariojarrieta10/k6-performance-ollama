@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance Lab · k6 + Ollama</title>
+<style>
+  :root {
+    --bg: #0f1420; --panel: #171e2e; --panel2: #1e2739; --line: #2a3550;
+    --txt: #e6eaf2; --muted: #8a96ad; --accent: #4f8cff;
+    --ok: #2fbf71; --bad: #ef5350; --warn: #f0a92e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--txt); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  .badges { margin-left: auto; display: flex; gap: 8px; }
+  .badge { padding: 3px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); background: var(--panel2); }
+  .badge.ok { border-color: var(--ok); color: var(--ok); }
+  .badge.bad { border-color: var(--bad); color: var(--bad); }
+  main { display: grid; grid-template-columns: 340px 1fr; gap: 20px; padding: 20px 24px; max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 20px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .banner { background: #3a2a10; border: 1px solid var(--warn); color: #ffd79a; padding: 10px 14px; border-radius: 8px; margin: 16px 24px 0; font-size: 13px; }
+  .banner code { background: #0004; padding: 1px 5px; border-radius: 4px; }
+  .test { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; background: var(--panel2); }
+  .test .nombre { font-weight: 600; font-family: ui-monospace, Menlo, monospace; }
+  .test .desc { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+  .test .row { display: flex; gap: 8px; align-items: center; }
+  button { background: var(--accent); color: white; border: 0; border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  button.sec { background: transparent; border: 1px solid var(--line); color: var(--txt); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  input[type=number] { width: 70px; background: var(--bg); color: var(--txt); border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.run { cursor: pointer; }
+  tr.run:hover { background: var(--panel2); }
+  tr.run.sel { background: #23304b; }
+  .estado { font-size: 11px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .estado.paso { background: #2fbf7122; color: var(--ok); }
+  .estado.fallo_umbrales { background: #ef535022; color: var(--bad); }
+  .estado.error, .estado.interrumpida { background: #f0a92e22; color: var(--warn); }
+  .estado.ejecutando { background: #4f8cff22; color: var(--accent); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .kpi .v { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kpi .l { color: var(--muted); font-size: 12px; }
+  .kpi .d { font-size: 11px; margin-top: 2px; }
+  .up { color: var(--bad); } .down { color: var(--ok); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 1200px) { .grid2 { grid-template-columns: 1fr; } }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .analisis { line-height: 1.6; }
+  .analisis h3 { font-size: 14px; margin: 14px 0 4px; color: var(--accent); }
+  .analisis ul { margin: 4px 0; padding-left: 20px; }
+  .analisis code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; }
+  .meta { color: var(--muted); font-size: 12px; }
+  pre.salida { background: #0a0e17; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 11px; max-height: 260px; overflow: auto; white-space: pre-wrap; color: #b9c3d6; }
+  .vacio { color: var(--muted); padding: 20px; text-align: center; }
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: g 0.8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes g { to { transform: rotate(360deg); } }
+  svg text { fill: var(--muted); font-size: 11px; }
+  .head-run { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .head-run h2 { margin: 0; text-transform: none; letter-spacing: 0; color: var(--txt); font-size: 16px; font-family: ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Performance Lab</h1>
+    <div class="sub">k6 ejecuta · los umbrales deciden · Ollama explica</div>
+  </div>
+  <div class="badges" id="badges"></div>
+</header>
+<div id="banner"></div>
+
+<main>
+  <aside>
+    <section class="card">
+      <h2>Pruebas</h2>
+      <div id="tests"></div>
+    </section>
+    <section class="card">
+      <h2>Historial</h2>
+      <table>
+        <thead><tr><th>Corrida</th><th class="num">p95</th><th>Estado</th></tr></thead>
+        <tbody id="runs"></tbody>
+      </table>
+    </section>
+  </aside>
+
+  <div id="detalle"><div class="card vacio">Selecciona o lanza una corrida.</div></div>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ms = (v) => v == null ? '—' : (v >= 1000 ? (v / 1000).toFixed(2) + ' s' : Math.round(v) + ' ms');
+const pct = (v, d = 2) => v == null ? '—' : (v * 100).toFixed(d) + ' %';
+const fecha = (iso) => iso ? new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const ETIQUETA = { paso: 'pasó', fallo_umbrales: 'falló umbrales', error: 'error', ejecutando: 'ejecutando', interrumpida: 'interrumpida' };
+
+let estado = { health: null, tests: [], runs: [], sel: null, detalle: null };
+let timer = null;
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || r.statusText);
+  return body;
+}
+
+// ---------- cabecera ----------
+function pintarHealth() {
+  const h = estado.health;
+  if (!h) return;
+  $('#badges').innerHTML = [
+    `<span class="badge ${h.k6.disponible ? 'ok' : 'bad'}">k6 ${h.k6.disponible ? esc(h.k6.version.replace(/^k6\s*/, '').split(' ')[0]) : 'no instalado'}</span>`,
+    `<span class="badge ${h.ollama.disponible ? 'ok' : 'bad'}">Ollama ${h.ollama.disponible ? esc(h.ollama.modelo) : 'no disponible'}</span>`,
+    `<span class="badge">API: ${esc(new URL(h.base_url).host)}</span>`,
+  ].join('');
+  $('#banner').innerHTML = h.k6.disponible ? '' :
+    `<div class="banner">k6 no está instalado: puedes ver corridas importadas (<code>npm run demo</code>) pero no lanzar nuevas. Instálalo y reinicia el servidor, o define <code>K6_BIN=/ruta/a/k6</code>.</div>`;
+}
+
+// ---------- pruebas ----------
+function pintarTests() {
+  const ocupado = !!(estado.health && estado.health.corrida_activa);
+  const sinK6 = !(estado.health && estado.health.k6.disponible);
+  $('#tests').innerHTML = estado.tests.map((t) => `
+    <div class="test">
+      <div class="nombre">${esc(t.nombre)}</div>
+      <div class="desc">${esc(t.descripcion)}</div>
+      <div class="row">
+        <button data-run="${esc(t.nombre)}" ${ocupado || sinK6 ? 'disabled' : ''}>▶ Ejecutar</button>
+        ${t.nombre === 'carga_abierta' ? `<label class="meta">RPS <input type="number" id="rps-${esc(t.nombre)}" value="8" min="1" max="200"></label>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+$('#tests').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-run]');
+  if (!b) return;
+  const prueba = b.dataset.run;
+  const rpsInput = document.getElementById('rps-' + prueba);
+  b.disabled = true;
+  try {
+    const run = await api('/api/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prueba, rps: rpsInput ? Number(rpsInput.value) : undefined }) });
+    estado.sel = run.id;
+    await refrescar();
+  } catch (err) {
+    alertaInline(err.message);
+    b.disabled = false;
+  }
+});
+
+function alertaInline(msg) {
+  $('#banner').innerHTML = `<div class="banner">${esc(msg)}</div>`;
+  setTimeout(pintarHealth, 6000);
+}
+
+// ---------- historial ----------
+function pintarRuns() {
+  if (!estado.runs.length) { $('#runs').innerHTML = `<tr><td colspan="3" class="vacio">Sin corridas todavía</td></tr>`; return; }
+  $('#runs').innerHTML = estado.runs.map((r) => `
+    <tr class="run ${r.id === estado.sel ? 'sel' : ''}" data-id="${esc(r.id)}">
+      <td><div>${esc(r.prueba)}</div><div class="meta">${fecha(r.inicio)}</div></td>
+      <td class="num">${r.metricas ? ms(r.metricas.latencia_ms.p95) : '—'}</td>
+      <td><span class="estado ${esc(r.estado)}">${r.estado === 'ejecutando' ? '<span class="spinner"></span>' : ''}${esc(ETIQUETA[r.estado] || r.estado)}</span></td>
+    </tr>`).join('');
+}
+
+$('#runs').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-id]');
+  if (!tr) return;
+  estado.sel = tr.dataset.id;
+  refrescar();
+});
+
+// ---------- detalle ----------
+function delta(actual, previo, menorEsMejor = true) {
+  if (actual == null || previo == null || previo === 0) return '';
+  const d = (actual - previo) / previo * 100;
+  if (Math.abs(d) < 0.5) return `<div class="d meta">= vs anterior</div>`;
+  const peor = menorEsMejor ? d > 0 : d < 0;
+  return `<div class="d ${peor ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)} % vs anterior</div>`;
+}
+
+function anteriorDe(run) {
+  return estado.runs.find((r) => r.id !== run.id && r.prueba === run.prueba && r.metricas && r.inicio < run.inicio) || null;
+}
+
+function kpis(run) {
+  const m = run.metricas, p = (anteriorDe(run) || {}).metricas || {};
+  const pl = p.latencia_ms || {}, pr = p.requests || {};
+  const items = [
+    ['p95', ms(m.latencia_ms.p95), delta(m.latencia_ms.p95, pl.p95)],
+    ['p99', ms(m.latencia_ms.p99), delta(m.latencia_ms.p99, pl.p99)],
+    ['Promedio', ms(m.latencia_ms.avg), delta(m.latencia_ms.avg, pl.avg)],
+    ['Throughput', (m.requests.rps ?? 0).toFixed(1) + ' req/s', delta(m.requests.rps, pr.rps, false)],
+    ['Error rate', pct(m.error_rate), ''],
+    ['Checks OK', pct(m.checks_rate, 1), ''],
+    ['Requests', m.requests.total, ''],
+    ['VUs máx.', m.vus_max ?? '—', m.dropped_iterations ? `<div class="d up">${m.dropped_iterations} iteraciones descartadas</div>` : ''],
+  ];
+  return `<div class="kpis">${items.map(([l, v, d]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${d}</div>`).join('')}</div>`;
+}
+
+function tablaUmbrales(m) {
+  if (!m.umbrales.length) return '<div class="meta">La prueba no definió thresholds.</div>';
+  return `<table><thead><tr><th>Métrica</th><th>Umbral</th><th>Resultado</th></tr></thead><tbody>${
+    m.umbrales.map((u) => `<tr><td><code>${esc(u.metrica)}</code></td><td><code>${esc(u.expresion)}</code></td><td class="${u.ok ? 'ok' : 'bad'}">${u.ok ? '✔ cumple' : '✘ falla'}</td></tr>`).join('')
+  }</tbody></table>`;
+}
+
+// Barras horizontales: p95 por endpoint
+function barrasEndpoints(m) {
+  const eps = m.endpoints || [];
+  if (!eps.length) return '<div class="meta">Sin submétricas por endpoint.</div>';
+  const max = Math.max(...eps.map((e) => e.p95 || 0), 1);
+  const alto = 30, ancho = 520, izq = 110, der = 70;
+  const filas = eps.map((e, i) => {
+    const w = (e.p95 / max) * (ancho - izq - der);
+    const y = i * alto + 6;
+    return `<text x="0" y="${y + 13}">${esc(e.endpoint)}</text>
+      <rect x="${izq}" y="${y}" width="${Math.max(w, 2)}" height="18" rx="3" fill="var(--accent)"></rect>
+      <text x="${izq + w + 6}" y="${y + 13}" style="fill:var(--txt)">${ms(e.p95)}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${ancho} ${eps.length * alto + 6}" width="100%" role="img" aria-label="p95 por endpoint">${filas}</svg>`;
+}
+
+// Línea: p95 de las corridas de la misma prueba en el tiempo
+function tendencia(run) {
+  const serie = estado.runs.filter((r) => r.prueba === run.prueba && r.metricas).slice().reverse();
+  if (serie.length < 2) return '<div class="meta">Hace falta más de una corrida de esta prueba para ver la tendencia.</div>';
+  const W = 520, H = 170, pad = { l: 50, r: 14, t: 12, b: 26 };
+  const vals = serie.map((r) => r.metricas.latencia_ms.p95);
+  const umbral = 800;
+  const max = Math.max(...vals, umbral) * 1.1;
+  const x = (i) => pad.l + i * (W - pad.l - pad.r) / (serie.length - 1);
+  const y = (v) => pad.t + (1 - v / max) * (H - pad.t - pad.b);
+  const pts = vals.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const ticks = [0, max / 2, max].map((v) => `<text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}</text><line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"></line>`).join('');
+  const puntos = serie.map((r, i) => `<circle cx="${x(i)}" cy="${y(vals[i])}" r="${r.id === run.id ? 5 : 3.5}" fill="${r.estado === 'paso' ? 'var(--ok)' : 'var(--bad)'}" stroke="${r.id === run.id ? 'white' : 'none'}"><title>${esc(r.id)}: ${ms(vals[i])}</title></circle>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Tendencia de p95">
+    ${ticks}
+    <line x1="${pad.l}" x2="${W - pad.r}" y1="${y(umbral)}" y2="${y(umbral)}" stroke="var(--warn)" stroke-dasharray="4 4"></line>
+    <text x="${W - pad.r}" y="${y(umbral) - 4}" text-anchor="end" style="fill:var(--warn)">SLO p95 800 ms</text>
+    <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2"></polyline>
+    ${puntos}
+    <text x="${pad.l}" y="${H - 6}">${fecha(serie[0].inicio)}</text>
+    <text x="${W - pad.r}" y="${H - 6}" text-anchor="end">${fecha(serie[serie.length - 1].inicio)}</text>
+  </svg>`;
+}
+
+// Markdown mínimo y seguro: se escapa TODO primero y luego se aplica formato.
+function markdown(txt) {
+  const lineas = esc(txt).split('\n');
+  let html = '', enLista = false;
+  const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  for (const l of lineas) {
+    const item = l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)$/);
+    if (item) { if (!enLista) { html += '<ul>'; enLista = true; } html += `<li>${inline(item[1])}</li>`; continue; }
+    if (enLista) { html += '</ul>'; enLista = false; }
+    const h = l.match(/^#{1,4}\s+(.*)$/);
+    if (h) html += `<h3>${inline(h[1])}</h3>`;
+    else if (l.trim()) html += `<p>${inline(l)}</p>`;
+  }
+  return html + (enLista ? '</ul>' : '');
+}
+
+function bloqueAnalisis(run) {
+  const a = run.analisis;
+  const boton = run.metricas ? `<button class="sec" id="reanalizar" ${a && a.estado === 'analizando' ? 'disabled' : ''}>↻ Re-analizar</button>` : '';
+  let cuerpo;
+  if (!a) cuerpo = '<div class="meta">Sin análisis todavía.</div>';
+  else if (a.estado === 'analizando') cuerpo = `<div class="meta"><span class="spinner"></span>Ollama (${esc(a.modelo)}) está analizando los resultados…</div>`;
+  else if (a.estado === 'listo') cuerpo = `<div class="meta">Modelo ${esc(a.modelo)} · ${a.segundos}s${a.comparado_con ? ` · comparado con <code>${esc(a.comparado_con)}</code>` : ' · sin corrida anterior para comparar'}</div><div class="analisis">${markdown(a.texto)}</div>`;
+  else cuerpo = `<div class="bad">${a.estado === 'no_disponible' ? 'Ollama no disponible' : 'Error en el análisis'}: ${esc(a.error)}</div>`;
+  return `<section class="card"><div class="head-run" style="margin-bottom:8px"><h2 style="font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-family:inherit">Análisis de la IA</h2><span style="margin-left:auto">${boton}</span></div>
+    <div class="meta" style="margin-bottom:8px">El veredicto lo dan los umbrales; la IA solo interpreta los números.</div>${cuerpo}</section>`;
+}
+
+function pintarDetalle() {
+  const run = estado.detalle;
+  if (!run) { $('#detalle').innerHTML = '<div class="card vacio">Selecciona o lanza una corrida.</div>'; return; }
+  const cab = `<div class="head-run"><h2>${esc(run.id)}</h2><span class="estado ${esc(run.estado)}">${esc(ETIQUETA[run.estado] || run.estado)}</span>
+    <span class="meta">${fecha(run.inicio)}${run.metricas ? ` · ${run.metricas.duracion_s}s` : ''}${run.parametros && run.parametros.rps ? ` · ${run.parametros.rps} RPS` : ''}${run.importada ? ' · importada' : ''}</span></div>`;
+
+  if (run.estado === 'ejecutando') {
+    $('#detalle').innerHTML = cab + `<section class="card"><span class="spinner"></span>k6 está ejecutando <code>${esc(run.prueba)}</code>… el resultado aparece al terminar.</section>`;
+    return;
+  }
+  if (!run.metricas) {
+    $('#detalle').innerHTML = cab + `<section class="card"><div class="bad">${esc(run.error || 'La corrida no produjo métricas.')}</div></section>` + salida(run);
+    return;
+  }
+  const m = run.metricas;
+  const fallidos = (m.checks_fallidos || []).filter((c) => c.fallos > 0);
+  $('#detalle').innerHTML = cab + kpis(run) + `
+    <div class="grid2">
+      <section class="card"><h2>Umbrales (SLO)</h2>${tablaUmbrales(m)}
+        ${fallidos.length ? `<h2 style="margin-top:16px">Checks con fallos</h2><table><tbody>${fallidos.map((c) => `<tr><td>${esc(c.grupo)} › ${esc(c.nombre)}</td><td class="num bad">${c.fallos} fallos</td></tr>`).join('')}</tbody></table>` : ''}
+      </section>
+      <section class="card"><h2>p95 por endpoint</h2>${barrasEndpoints(m)}</section>
+    </div>
+    <section class="card"><h2>Tendencia de p95 · ${esc(run.prueba)}</h2>${tendencia(run)}</section>
+    ${bloqueAnalisis(run)}
+    ${salida(run)}`;
+  const b = $('#reanalizar');
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    try { await api(`/api/runs/${encodeURIComponent(run.id)}/analyze`, { method: 'POST' }); await refrescar(); }
+    catch (err) { alertaInline(err.message); b.disabled = false; }
+  };
+}
+
+function salida(run) {
+  return run.salida ? `<section class="card"><h2>Salida de k6</h2><pre class="salida">${esc(run.salida)}</pre></section>` : '';
+}
+
+// ---------- ciclo ----------
+async function refrescar() {
+  try {
+    const [health, runs] = await Promise.all([api('/api/health'), api('/api/runs')]);
+    estado.health = health; estado.runs = runs;
+    if (!estado.sel && runs.length) estado.sel = runs[0].id;
+    estado.detalle = estado.sel ? await api(`/api/runs/${encodeURIComponent(estado.sel)}`).catch(() => null) : null;
+  } catch (e) {
+    alertaInline('No hay conexión con el backend: ' + e.message);
+  }
+  pintarHealth(); pintarTests(); pintarRuns(); pintarDetalle();
+
+  // polling solo mientras algo está en curso
+  const enCurso = (estado.health && estado.health.corrida_activa) || estado.runs.some((r) => r.estado === 'ejecutando' || (r.analisis && r.analisis.estado === 'analizando'));
+  clearTimeout(timer);
+  if (enCurso) timer = setTimeout(refrescar, 2000);
+}
+
+(async () => {
+  estado.tests = await api('/api/tests').catch(() => []);
+  refrescar();
+})();
+</script>
+</body>
+</html>
